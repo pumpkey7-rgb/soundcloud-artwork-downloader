@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="ja" class="antialiased">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SoundCloud Artwork Downloader</title>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <!-- カスタムアニメーション設定 -->
+  <style>
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes slideInFromTop { from { transform: translateY(-1rem); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+    @keyframes zoomIn { from { transform: scale(0.95); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+    
+    .animate-fade-in { animation: fadeIn 0.5s ease-out forwards; }
+    .animate-slide-in-top { animation: slideInFromTop 0.4s ease-out forwards; }
+    .animate-zoom-in { animation: zoomIn 0.5s ease-out forwards; }
+    
+    /* 初期状態を隠すユーティリティ */
+    .js-hidden { display: none !important; }
+  </style>
+</head>
+<body class="min-h-screen relative overflow-hidden text-neutral-800 dark:text-neutral-100 font-sans transition-colors duration-500 bg-neutral-900">
+
+  <!-- --- 背景レイヤー --- -->
+  <div class="absolute inset-0 z-0 bg-gradient-to-br from-orange-50 to-rose-50 dark:from-neutral-900 dark:to-neutral-950 transition-opacity duration-1000"></div>
+  
+  <!-- アートワーク背景（動的に変更・表示される） -->
+  <div id="bg-artwork" class="js-hidden absolute inset-0 z-0 bg-cover bg-center transition-all duration-1000 animate-fade-in">
+    <div class="absolute inset-0 bg-white/60 dark:bg-black/70 backdrop-blur-3xl"></div>
+  </div>
+
+  <!-- --- メインコンテンツレイヤー --- -->
+  <div class="relative z-10 p-4 sm:p-8 max-w-2xl mx-auto space-y-8 min-h-screen flex flex-col justify-center py-12">
+    
+    <!-- ヘッダー -->
+    <div class="text-center space-y-3">
+      <div class="inline-flex items-center justify-center p-4 bg-white/50 dark:bg-black/30 backdrop-blur-md border border-white/40 dark:border-white/10 rounded-full mb-2 shadow-xl shadow-orange-500/10">
+        <i data-lucide="music" class="w-8 h-8 text-[#ff5500]"></i>
+      </div>
+      <h1 class="text-3xl font-bold tracking-tight drop-shadow-sm">
+        SoundCloud Artwork Downloader
+      </h1>
+      <p class="text-neutral-600 dark:text-neutral-300 drop-shadow-sm font-medium">
+        楽曲のURLをペーストして、ジャケット画像をダウンロードしましょう
+      </p>
+    </div>
+
+    <!-- 検索フォーム -->
+    <form id="search-form" class="relative z-20">
+      <div class="relative flex items-center shadow-2xl shadow-black/5 rounded-2xl group">
+        <input
+          type="text"
+          id="url-input"
+          placeholder="https://soundcloud.com/..."
+          class="w-full pl-5 pr-32 py-4 rounded-2xl border border-white/50 dark:border-white/10 bg-white/60 dark:bg-black/40 backdrop-blur-xl focus:outline-none focus:ring-2 focus:ring-[#ff5500]/50 transition-all placeholder:text-neutral-500"
+        />
+        <button
+          type="submit"
+          id="search-btn"
+          disabled
+          class="absolute right-2 px-6 py-2.5 bg-[#ff5500] hover:bg-[#ff4400] text-white rounded-xl font-medium transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 shadow-lg shadow-[#ff5500]/20 hover:shadow-[#ff5500]/40"
+        >
+          <!-- デフォルト状態 -->
+          <span id="search-btn-default" class="flex items-center gap-2">
+            <i data-lucide="search" class="w-5 h-5"></i>
+            <span class="hidden sm:inline">検索</span>
+          </span>
+          <!-- ローディング状態 -->
+          <span id="search-btn-loading" class="js-hidden flex items-center gap-2">
+            <i data-lucide="loader-2" class="w-5 h-5 animate-spin"></i>
+          </span>
+        </button>
+      </div>
+    </form>
+
+    <!-- エラー表示 -->
+    <div id="error-container" class="js-hidden flex items-start gap-3 p-4 bg-red-500/10 backdrop-blur-md text-red-600 dark:text-red-400 rounded-2xl border border-red-500/20 animate-slide-in-top">
+      <i data-lucide="alert-circle" class="w-5 h-5 shrink-0 mt-0.5"></i>
+      <p id="error-text" class="text-sm font-medium"></p>
+    </div>
+
+    <!-- スケルトン・ローディング -->
+    <div id="skeleton" class="js-hidden bg-white/60 dark:bg-black/40 backdrop-blur-2xl rounded-3xl p-6 sm:p-8 shadow-2xl shadow-black/10 border border-white/40 dark:border-white/10 animate-pulse">
+      <div class="flex flex-col md:flex-row gap-8 items-center md:items-start">
+        <div class="w-64 h-64 shrink-0 rounded-2xl bg-black/5 dark:bg-white/5 backdrop-blur-sm"></div>
+        <div class="flex-1 space-y-6 w-full py-2">
+          <div class="space-y-4">
+            <div class="h-4 bg-black/5 dark:bg-white/5 rounded w-1/3"></div>
+            <div class="space-y-2">
+              <div class="h-8 bg-black/5 dark:bg-white/5 rounded w-full"></div>
+              <div class="h-8 bg-black/5 dark:bg-white/5 rounded w-4/5"></div>
+            </div>
+            <div class="h-6 bg-black/5 dark:bg-white/5 rounded w-1/2 mt-4"></div>
+          </div>
+          <div class="pt-4 border-t border-black/5 dark:border-white/5 mt-6">
+            <div class="h-14 bg-black/5 dark:bg-white/5 rounded-xl w-full sm:w-64"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 結果表示エリア -->
+    <div id="result-container" class="js-hidden bg-white/70 dark:bg-neutral-900/70 backdrop-blur-2xl rounded-3xl p-6 sm:p-8 shadow-2xl shadow-black/10 border border-white/50 dark:border-white/10 animate-zoom-in">
+      <div class="flex flex-col md:flex-row gap-8 items-center md:items-start">
+        
+        <!-- アートワーク画像 -->
+        <div class="w-64 h-64 shrink-0 relative group rounded-2xl overflow-hidden shadow-2xl bg-black/5 dark:bg-white/5 flex items-center justify-center">
+          <img
+            id="artwork-img"
+            src=""
+            alt="Artwork"
+            class="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
+            crossorigin="anonymous"
+          />
+          <div class="absolute inset-0 bg-gradient-to-t from-black/60 via-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-center justify-center">
+            <button
+              id="image-overlay-btn"
+              class="p-4 bg-white/20 hover:bg-[#ff5500] backdrop-blur-md text-white rounded-full transition-all transform hover:scale-110 shadow-xl"
+              title="ダウンロード"
+            >
+              <i data-lucide="download" class="w-6 h-6 overlay-icon-default"></i>
+              <i data-lucide="loader-2" class="w-6 h-6 animate-spin js-hidden overlay-icon-loading"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- 楽曲情報とコントロール -->
+        <div class="flex-1 w-full flex flex-col justify-between">
+          <div class="text-center md:text-left space-y-2">
+            <a 
+              id="soundcloud-link"
+              href="#" 
+              target="_blank" 
+              rel="noopener noreferrer"
+              class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-[#ff5500] hover:text-[#ff4400] transition-colors"
+            >
+              Open in SoundCloud <i data-lucide="external-link" class="w-3 h-3"></i>
+            </a>
+            <h2 id="track-title" class="text-2xl sm:text-3xl font-extrabold leading-tight line-clamp-2 drop-shadow-sm"></h2>
+            <a 
+              id="track-author"
+              href="#"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="text-lg text-neutral-600 dark:text-neutral-300 hover:text-[#ff5500] dark:hover:text-[#ff5500] transition-colors inline-block font-medium"
+            ></a>
+          </div>
+
+          <div class="mt-8 space-y-5">
+            <!-- 解像度選択オプション -->
+            <div class="flex flex-col gap-2 p-4 bg-white/40 dark:bg-black/20 rounded-2xl border border-white/30 dark:border-white/5">
+              <label class="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider flex items-center gap-1.5">
+                <i data-lucide="settings-2" class="w-3.5 h-3.5"></i>
+                Resolution (解像度)
+              </label>
+              <select
+                id="resolution-select"
+                class="w-full p-2.5 rounded-xl border border-white/50 dark:border-white/10 bg-white/50 dark:bg-neutral-800/50 backdrop-blur-md focus:outline-none focus:ring-2 focus:ring-[#ff5500]/50 transition-colors cursor-pointer text-sm font-medium"
+              >
+                <option value="t500x500">500x500 (標準的な高画質)</option>
+                <option value="crop">400x400 (正方形クロップ)</option>
+                <option value="original">オリジナル (最高画質 ※存在する場合のみ)</option>
+              </select>
+            </div>
+
+            <button
+              id="download-btn"
+              class="w-full flex items-center justify-center gap-2 px-8 py-4 bg-neutral-900/90 dark:bg-white/90 backdrop-blur-md text-white dark:text-neutral-900 hover:bg-black dark:hover:bg-white rounded-2xl font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-xl shadow-black/10 hover:shadow-black/20 hover:-translate-y-0.5"
+            >
+              <span id="dl-btn-default" class="flex items-center gap-2">
+                <i data-lucide="download" class="w-5 h-5"></i>
+                画像をダウンロード
+              </span>
+              <span id="dl-btn-loading" class="js-hidden flex items-center gap-2">
+                <i data-lucide="loader-2" class="w-5 h-5 animate-spin"></i>
+                ダウンロード中...
+              </span>
+            </button>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    lucide.createIcons();
+
+    let currentTrackInfo = null;
+    let currentResolution = 't500x500';
+    let isDownloading = false;
+
+    const urlInput = document.getElementById('url-input');
+    const searchForm = document.getElementById('search-form');
+    const searchBtn = document.getElementById('search-btn');
+    const searchBtnDefault = document.getElementById('search-btn-default');
+    const searchBtnLoading = document.getElementById('search-btn-loading');
+
+    const errorContainer = document.getElementById('error-container');
+    const errorText = document.getElementById('error-text');
+
+    const skeleton = document.getElementById('skeleton');
+    const resultContainer = document.getElementById('result-container');
+    const bgArtwork = document.getElementById('bg-artwork');
+
+    const artworkImg = document.getElementById('artwork-img');
+    const trackTitle = document.getElementById('track-title');
+    const trackAuthor = document.getElementById('track-author');
+    const soundcloudLink = document.getElementById('soundcloud-link');
+
+    const resolutionSelect = document.getElementById('resolution-select');
+    const downloadBtn = document.getElementById('download-btn');
+    const dlBtnDefault = document.getElementById('dl-btn-default');
+    const dlBtnLoading = document.getElementById('dl-btn-loading');
+    const imageOverlayBtn = document.getElementById('image-overlay-btn');
+    
+    urlInput.addEventListener('input', (e) => {
+      searchBtn.disabled = e.target.value.trim() === '';
+    });
+
+    const fetchWithProxy = async (targetUrl) => {
+      const proxies = [
+        `https://corsproxy.io/?${encodeURIComponent(targetUrl)}`,
+        `https://api.allorigins.win/raw?url=${encodeURIComponent(targetUrl)}`,
+        `https://api.codetabs.com/v1/proxy/?quest=${encodeURIComponent(targetUrl)}`
+      ];
+
+      for (const proxy of proxies) {
+        try {
+          const response = await fetch(proxy);
+          if (response.ok) return response;
+        } catch (err) {
+          console.warn(`Proxy failed: ${proxy}`, err);
+        }
+      }
+      throw new Error('すべてのプロキシサーバーで通信に失敗しました。');
+    };
+
+    const showError = (message) => {
+      errorText.textContent = message;
+      errorContainer.classList.remove('js-hidden');
+    };
+
+    const hideError = () => {
+      errorContainer.classList.add('js-hidden');
+    };
+
+    const setLoadingState = (isLoading) => {
+      urlInput.disabled = isLoading;
+      searchBtn.disabled = isLoading;
+      
+      if (isLoading) {
+        searchBtnDefault.classList.add('js-hidden');
+        searchBtnLoading.classList.remove('js-hidden');
+        skeleton.classList.remove('js-hidden');
+        resultContainer.classList.add('js-hidden');
+      } else {
+        searchBtnDefault.classList.remove('js-hidden');
+        searchBtnLoading.classList.add('js-hidden');
+        skeleton.classList.add('js-hidden');
+      }
+    };
+
+    const setDownloadingState = (downloading) => {
+      isDownloading = downloading;
+      downloadBtn.disabled = downloading;
+      imageOverlayBtn.disabled = downloading;
+
+      const overlayIconDefault = document.querySelector('.overlay-icon-default');
+      const overlayIconLoading = document.querySelector('.overlay-icon-loading');
+
+      if (downloading) {
+        dlBtnDefault.classList.add('js-hidden');
+        dlBtnLoading.classList.remove('js-hidden');
+        overlayIconDefault.classList.add('js-hidden');
+        overlayIconLoading.classList.remove('js-hidden');
+      } else {
+        dlBtnDefault.classList.remove('js-hidden');
+        dlBtnLoading.classList.add('js-hidden');
+        overlayIconDefault.classList.remove('js-hidden');
+        overlayIconLoading.classList.add('js-hidden');
+      }
+    };
+
+    searchForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      hideError();
+      currentTrackInfo = null;
+
+      const trimmedUrl = urlInput.value.trim();
+
+      if (!trimmedUrl) {
+        showError('URLを入力してください。');
+        return;
+      }
+
+      if (!trimmedUrl.includes('soundcloud.com/')) {
+        showError('有効なSoundCloudのURLを入力してください。');
+        return;
+      }
+
+      setLoadingState(true);
+
+      try {
+        const oembedUrl = `https://soundcloud.com/oembed?format=json&url=${encodeURIComponent(trimmedUrl)}`;
+        const response = await fetchWithProxy(oembedUrl);
+        const trackData = await response.json();
+        
+        if (trackData.thumbnail_url) {
+          const baseImageUrl = trackData.thumbnail_url.replace(/-(large|t\d+x\d+|crop)\.jpg/, '');
+          
+          let displayTitle = trackData.title;
+          const byIndex = displayTitle.lastIndexOf(' by ' + trackData.author_name);
+          if (byIndex !== -1) {
+              displayTitle = displayTitle.substring(0, byIndex);
+          }
+
+          currentTrackInfo = {
+            title: displayTitle,
+            author: trackData.author_name,
+            baseImageUrl: baseImageUrl,
+            authorUrl: trackData.author_url,
+            trackUrl: trimmedUrl
+          };
+
+          updateResultUI();
+        } else {
+           showError('このURLからジャケット画像を見つけることができませんでした。');
+        }
+      } catch (err) {
+        showError('楽曲情報の取得に失敗しました。URLが正しいか、または限定公開の楽曲でないか確認してください。');
+        console.error(err);
+      } finally {
+        setLoadingState(false);
+      }
+    });
+
+    const updateResultUI = () => {
+      if (!currentTrackInfo) return;
+
+      const targetImageUrl = `${currentTrackInfo.baseImageUrl}-${currentResolution}.jpg`;
+      
+      artworkImg.src = targetImageUrl;
+      trackTitle.textContent = currentTrackInfo.title;
+      trackTitle.title = currentTrackInfo.title;
+      
+      trackAuthor.textContent = currentTrackInfo.author;
+      trackAuthor.href = currentTrackInfo.authorUrl;
+      
+      soundcloudLink.href = currentTrackInfo.trackUrl;
+
+      bgArtwork.style.backgroundImage = `url(${currentTrackInfo.baseImageUrl}-t500x500.jpg)`;
+      bgArtwork.classList.remove('js-hidden');
+
+      resultContainer.classList.remove('js-hidden');
+    };
+
+    resolutionSelect.addEventListener('change', (e) => {
+      currentResolution = e.target.value;
+      if (currentTrackInfo) {
+        artworkImg.src = `${currentTrackInfo.baseImageUrl}-${currentResolution}.jpg`;
+      }
+    });
+
+    const handleDownload = async () => {
+      if (!currentTrackInfo || !currentTrackInfo.baseImageUrl || isDownloading) return;
+      
+      setDownloadingState(true);
+      hideError();
+
+      try {
+        const targetImageUrl = `${currentTrackInfo.baseImageUrl}-${currentResolution}.jpg`;
+        const response = await fetchWithProxy(targetImageUrl);
+        const blob = await response.blob();
+        
+        const objectUrl = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = objectUrl;
+        
+        const safeTitle = currentTrackInfo.title.replace(/[^a-z0-9\u3000-\u303F\u3040-\u309F\u30A0-\u30FF\uFF00-\uFFEF\u4E00-\u9FAF]/gi, '_').substring(0, 30);
+        a.download = `${safeTitle}_${currentResolution}.jpg`;
+        
+        document.body.appendChild(a);
+        a.click();
+        
+        window.URL.revokeObjectURL(objectUrl);
+        a.remove();
+      } catch (err) {
+        console.error(err);
+        showError(`画像のダウンロードに失敗しました。選択した解像度（${currentResolution}）が存在しない可能性があります。`);
+      } finally {
+        setDownloadingState(false);
+      }
+    };
+
+    downloadBtn.addEventListener('click', handleDownload);
+    imageOverlayBtn.addEventListener('click', handleDownload);
+  </script>
+</body>
+</html>
